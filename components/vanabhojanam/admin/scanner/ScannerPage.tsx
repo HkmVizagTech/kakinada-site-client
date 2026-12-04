@@ -41,6 +41,12 @@ function MemberCard({ member }: { member: any }) {
           {again ? "ALREADY SCANNED" : "NEW SCAN"}
         </span>
       </div>
+      {member.team && (
+        <div className={`my-2 rounded-lg px-3 py-2 text-center text-white ${member.gender === "Female" ? "bg-pink-600" : "bg-blue-600"}`}>
+          <p className="text-xs tracking-wider">GIVE BAND — TEAM</p>
+          <p className="text-3xl font-extrabold leading-tight">{member.team}</p>
+        </div>
+      )}
       {member.email && <p className="text-sm"><b>Email:</b> {member.email}</p>}
       {member.gender && <p className="text-sm"><b>Gender:</b> {member.gender}</p>}
       {member.college && <p className="text-sm"><b>College/Company:</b> {member.college}</p>}

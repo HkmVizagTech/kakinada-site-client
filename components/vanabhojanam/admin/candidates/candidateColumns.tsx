@@ -67,6 +67,11 @@ export const candidateColumns: Column<any>[] = [
   },
   { key: "gender", header: "Gender", render: (c) => c.gender },
   {
+    key: "team",
+    header: "Team",
+    render: (c) => (c.team ? <VbBadge color={c.gender === "Female" ? "purple" : "blue"}>{c.team}</VbBadge> : <span className="text-gray-600">-</span>),
+  },
+  {
     key: "phone",
     header: "Phone",
     render: (c) => (

@@ -70,6 +70,8 @@ export const candidatesApi = {
   /** action: 'accept' | 'reject' | 'refund' */
   act: (action: "accept" | "reject" | "refund", candidateId: string) =>
     http.post(`/registrations/${candidateId}/${action}`).then((r) => r.data),
+  /** Accepts many student IDs at once; each id gets its own outcome. */
+  bulkAccept: (ids: string[]) => http.post("/registrations/bulk-accept", { ids }, { timeout: 10 * 60 * 1000 }).then((r) => r.data),
   get: (id: string) => http.get(`/registrations/${id}`).then((r) => r.data.candidate),
   update: (id: string, changes: any) => http.put(`/registrations/${id}`, changes).then((r) => r.data.candidate),
   remove: (id: string) => http.delete(`/registrations/${id}`).then((r) => r.data),

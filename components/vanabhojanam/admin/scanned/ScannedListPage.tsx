@@ -23,6 +23,7 @@ const columns: Column<any>[] = [
   { key: "name", header: "Name", render: (c) => <span className="font-semibold">{c.name}</span> },
   { key: "email", header: "Email", render: (c) => <span className="block max-w-[160px] truncate text-sm" title={c.email}>{c.email}</span> },
   { key: "gender", header: "Gender", render: (c) => c.gender || "" },
+  { key: "team", header: "Team", render: (c) => c.team || "-" },
   {
     key: "phone",
     header: "Phone",
