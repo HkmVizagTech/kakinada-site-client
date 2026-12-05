@@ -2,16 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { authApi } from "@/lib/vanabhojanam/api";
+import { authApi, type StaffRole } from "@/lib/vanabhojanam/api";
 import { getErrorMessage } from "@/lib/vanabhojanam/http";
 import { VbButton } from "../../ui/Button";
-import { FormField, VbInput } from "../../ui/Fields";
+import { FormField, VbInput, VbSelect } from "../../ui/Fields";
 
-const empty = { name: "", email: "", password: "", canCollectCash: false };
+const empty = { name: "", email: "", password: "", role: "user" as StaffRole, canCollectCash: false, canScan: false };
 type Form = typeof empty;
 
-/** Creates a volunteer login (site admins are managed elsewhere). */
-export default function AddStaffModal({ isOpen, onClose, onCreated }: { isOpen: boolean; onClose: () => void; onCreated: (form: Form) => void }) {
+function Check({ checked, onChange, title, text }: { checked: boolean; onChange: (v: boolean) => void; title: string; text: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-[#20603d]" />
+      <span>
+        <span className="block text-sm font-semibold leading-tight">{title}</span>
+        <span className="block text-xs text-gray-600">{text}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Creates a login. Only the super admin (a temple site admin) is offered the Admin role. */
+export default function AddStaffModal({
+  isOpen, onClose, canCreateAdmin, onCreated,
+}: { isOpen: boolean; onClose: () => void; canCreateAdmin: boolean; onCreated: (form: Form) => void }) {
   const [form, setForm] = useState<Form>(empty);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +47,11 @@ export default function AddStaffModal({ isOpen, onClose, onCreated }: { isOpen: 
     setSaving(true);
     setError("");
     try {
-      await authApi.createUser(form);
+      await authApi.createUser({
+        ...form,
+        canScan: form.role === "viewer" && form.canScan,
+        canCollectCash: form.role !== "admin" && form.canCollectCash,
+      });
       onCreated(form);
       onClose();
     } catch (err) {
@@ -59,19 +77,29 @@ export default function AddStaffModal({ isOpen, onClose, onCreated }: { isOpen: 
           <FormField id="staff-password" label="Password" required hint="At least 8 characters. Share it with them privately.">
             <VbInput id="staff-password" type="password" autoComplete="new-password" {...bind("password")} />
           </FormField>
-          <p className="-mt-2 text-xs text-gray-500">Volunteers can use the QR scanner and see the scanned list only.</p>
-          <label className="flex cursor-pointer items-start gap-2">
-            <input
-              type="checkbox"
-              checked={form.canCollectCash}
-              onChange={(e) => setForm((prev) => ({ ...prev, canCollectCash: e.target.checked }))}
-              className="mt-1 h-4 w-4 accent-[#20603d]"
+          <FormField id="staff-role" label="Role" hint="Volunteers use the QR scanner. Viewers only look at the data; you can switch the scanner and cash desk on for them.">
+            <VbSelect id="staff-role" value={form.role} onChange={(e) => setForm((prev) => ({ ...prev, role: e.target.value as StaffRole }))}>
+              <option value="user">Volunteer (scanner)</option>
+              <option value="viewer">Viewer (view only)</option>
+              {canCreateAdmin && <option value="admin">Admin</option>}
+            </VbSelect>
+          </FormField>
+          {form.role === "viewer" && (
+            <Check
+              checked={form.canScan}
+              onChange={(v) => setForm((prev) => ({ ...prev, canScan: v }))}
+              title="Can use the QR scanner"
+              text="Also gets the QR scanner, QR lookup and the scanned list."
             />
-            <span>
-              <span className="block text-sm font-semibold leading-tight">Can take cash payments</span>
-              <span className="block text-xs text-gray-600">Gets the Cash desk: registers walk-ins, takes the cash and sends them their QR on WhatsApp.</span>
-            </span>
-          </label>
+          )}
+          {(form.role === "user" || form.role === "viewer") && (
+            <Check
+              checked={form.canCollectCash}
+              onChange={(v) => setForm((prev) => ({ ...prev, canCollectCash: v }))}
+              title="Can take cash payments"
+              text="Gets the Cash desk: registers walk-ins, takes the cash and sends them their QR on WhatsApp."
+            />
+          )}
           {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
           <DialogFooter className="gap-2">
             <VbButton variant="ghost" onClick={onClose}>Cancel</VbButton>

@@ -17,9 +17,9 @@ import { IMAGES } from "@/lib/vanabhojanam/config";
 const ADMIN = "/vanabhojanam/admin";
 
 type Role = "admin" | "viewer" | "user";
-interface NavLink { to: string; label: string; icon: typeof Users; roles: Role[]; needsCash?: boolean }
+interface NavLink { to: string; label: string; icon: typeof Users; roles: Role[]; needsCash?: boolean; needsScan?: boolean }
 
-/** Admin = temple admin. viewer = devotee (look, never change). user = volunteer. */
+/** admin = whole console. viewer = look, never change (scanner / cash desk only when given). user = volunteer. */
 export const NAV: { label: string; links: NavLink[] }[] = [
   {
     label: "Overview",
@@ -41,23 +41,29 @@ export const NAV: { label: string; links: NavLink[] }[] = [
   {
     label: "On the day",
     links: [
-      { to: `${ADMIN}/cash`, label: "Cash desk", icon: Banknote, roles: ["admin", "user"], needsCash: true },
-      { to: `${ADMIN}/adminqrscanner`, label: "QR scanner", icon: ScanLine, roles: ["admin", "user"] },
-      { to: `${ADMIN}/qr`, label: "QR lookup", icon: QrCode, roles: ["admin", "user"] },
-      { to: `${ADMIN}/AdminAttendanceScannedList`, label: "Scanned list", icon: ListChecks, roles: ["admin", "user"] },
+      { to: `${ADMIN}/cash`, label: "Cash desk", icon: Banknote, roles: ["admin", "user", "viewer"], needsCash: true },
+      { to: `${ADMIN}/adminqrscanner`, label: "QR scanner", icon: ScanLine, roles: ["admin", "user", "viewer"], needsScan: true },
+      { to: `${ADMIN}/qr`, label: "QR lookup", icon: QrCode, roles: ["admin", "user", "viewer"], needsScan: true },
+      { to: `${ADMIN}/AdminAttendanceScannedList`, label: "Scanned list", icon: ListChecks, roles: ["admin", "user", "viewer"], needsScan: true },
     ],
   },
 ];
 
-const roleLabel = (role: string | null) => (role === "admin" ? "Admin" : role === "viewer" ? "Devotee (view only)" : "Volunteer");
+const roleLabel = ({ role, isSuperAdmin, kind }: { role: string | null; isSuperAdmin: boolean; kind: string | null }) =>
+  isSuperAdmin ? "Super admin" : role === "admin" ? "Admin" : role === "viewer" ? (kind === "devotee" ? "Devotee (view only)" : "Viewer (view only)") : "Volunteer";
+
+/** The scanner pages are for admins and volunteers, and for viewers an admin gave the scanner to. */
+const SCAN_PAGES = ["/adminqrscanner", "/qr", "/adminattendancescannedlist"];
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
-  const { role, canCollectCash } = useVbAuth();
+  const { role, canCollectCash, canScan } = useVbAuth();
   const pathname = usePathname() || "";
 
   const groups = NAV.map((g) => ({
     ...g,
-    links: g.links.filter((l) => l.roles.includes(role as Role) && (!l.needsCash || role === "admin" || canCollectCash)),
+    links: g.links.filter(
+      (l) => l.roles.includes(role as Role) && (!l.needsCash || role === "admin" || canCollectCash) && (!l.needsScan || role !== "viewer" || canScan)
+    ),
   })).filter((g) => g.links.length);
 
   return (
@@ -96,7 +102,7 @@ function UserCard() {
   const auth = useVbAuth();
   const router = useRouter();
   const logoutNow = () => {
-    const wasViewer = auth.role === "viewer";
+    const wasViewer = auth.role === "viewer" && auth.kind === "devotee";
     auth.logout();
     router.replace(wasViewer ? "/vanabhojanam/devotee" : `${ADMIN}/login`);
   };
@@ -108,7 +114,7 @@ function UserCard() {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold">{auth.name || "Signed in"}</p>
         <span className={cn("mt-0.5 inline-block rounded px-1.5 py-px text-[9px] font-bold uppercase", auth.role === "admin" ? "bg-emerald-200 text-emerald-900" : "bg-sky-200 text-sky-900")}>
-          {roleLabel(auth.role)}
+          {roleLabel(auth)}
         </span>
       </div>
       <button type="button" aria-label="Log out" title="Log out" onClick={logoutNow} className="rounded-lg p-2 text-red-200 transition-colors hover:bg-white/20">
@@ -181,10 +187,10 @@ const PAGE_ROLES: Record<string, Role[]> = {
   "/staff": ["admin"],
   "/devotees": ["admin"],
   "/register": ["admin"],
-  "/cash": ["admin", "user"],
-  "/adminqrscanner": ["admin", "user"],
-  "/qr": ["admin", "user"],
-  "/adminattendancescannedlist": ["admin", "user"],
+  "/cash": ["admin", "user", "viewer"],
+  "/adminqrscanner": ["admin", "user", "viewer"],
+  "/qr": ["admin", "user", "viewer"],
+  "/adminattendancescannedlist": ["admin", "user", "viewer"],
 };
 
 function Denied({ title, text }: { title: string; text: string }) {
@@ -198,7 +204,7 @@ function Denied({ title, text }: { title: string; text: string }) {
 
 /** Persistent shell for every console page. Public auth pages (login) render without it. */
 export default function AdminShell({ children }: { children: ReactNode }) {
-  const { status, role, canCollectCash, verify } = useVbAuth();
+  const { status, role, canCollectCash, canScan, verify } = useVbAuth();
   const pathname = usePathname() || "";
   const router = useRouter();
 
@@ -224,6 +230,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     body = <Denied title="Access Denied" text="You don't have permission to access this page." />;
   } else if (sub === "/cash" && role !== "admin" && !canCollectCash) {
     body = <Denied title="No cash desk access" text="Ask an admin to give your account the cash permission." />;
+  } else if (SCAN_PAGES.includes(sub) && role === "viewer" && !canScan) {
+    body = <Denied title="No scanner access" text="Ask an admin to give your account the QR scanner." />;
   }
 
   return (

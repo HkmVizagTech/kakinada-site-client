@@ -5,15 +5,18 @@ import { http, unwrapList } from "./http";
 type Sig = AbortSignal | undefined;
 const q = (event?: string) => (event ? { event } : {});
 
+/** admin = whole Vanabhojanam console; user = volunteer (scanner); viewer = view only (scanner / cash desk if given). */
+export type StaffRole = "admin" | "user" | "viewer";
+
 export const authApi = {
   login: (credentials: { email: string; password: string }) =>
     http.post("/auth/login", credentials, { skipAuthRedirect: true }).then((r) => r.data),
   /** Who am I (staff, admin or devotee). Used to verify a stored token. */
   me: () => http.get("/auth/me", { skipAuthRedirect: true }).then((r) => r.data),
   listUsers: (signal?: Sig) => http.get("/staff", { signal }).then((r) => r.data.user as any[]),
-  createUser: (payload: { name: string; email: string; password: string; canCollectCash?: boolean }) =>
+  createUser: (payload: { name: string; email: string; password: string; role?: StaffRole; canCollectCash?: boolean; canScan?: boolean }) =>
     http.post("/staff", payload).then((r) => r.data),
-  updateUser: (id: string, changes: { active?: boolean; canCollectCash?: boolean; password?: string }) =>
+  updateUser: (id: string, changes: { active?: boolean; role?: StaffRole; canCollectCash?: boolean; canScan?: boolean; password?: string }) =>
     http.put(`/staff/${id}`, changes).then((r) => r.data.user),
   deleteUser: (id: string) => http.delete(`/staff/${id}`).then((r) => r.data),
 };

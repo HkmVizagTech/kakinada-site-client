@@ -33,7 +33,10 @@ function Locked({ reason, children }: { reason: string; children: ReactNode }) {
 }
 
 export default function StaffPage() {
-  const { userId } = useVbAuth();
+  const { userId, isSuperAdmin } = useVbAuth();
+  // Why a row's controls are locked, or "" when the signed-in admin may change it.
+  const lockReason = (u: any) =>
+    u._id === userId ? "This is your own account" : u.role === "admin" && !isSuperAdmin ? "Only the super admin can manage admins" : "";
   const [addOpen, setAddOpen] = useState(false);
   const { data: users, loading, error, reload, setData } = useAsyncData<any[]>((signal) => authApi.listUsers(signal), []);
   const data = users || [];
@@ -60,6 +63,19 @@ export default function StaffPage() {
       const updated = await authApi.updateUser(u._id, { canCollectCash: !u.canCollectCash });
       setData((prev) => (prev || []).map((x) => (x._id === u._id ? { ...x, ...updated } : x)));
       vbToast({ title: updated.canCollectCash ? `${u.name} can now take cash` : `${u.name} can no longer take cash`, status: "success", duration: 3500 });
+    } catch (err) {
+      vbToast({ title: "Could not update", description: getErrorMessage(err), status: "error", duration: 5000 });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleScan = async (u: any) => {
+    setBusyId(u._id);
+    try {
+      const updated = await authApi.updateUser(u._id, { canScan: !u.canScan });
+      setData((prev) => (prev || []).map((x) => (x._id === u._id ? { ...x, ...updated } : x)));
+      vbToast({ title: updated.canScan ? `${u.name} can now use the scanner` : `${u.name} can no longer use the scanner`, status: "success", duration: 3500 });
     } catch (err) {
       vbToast({ title: "Could not update", description: getErrorMessage(err), status: "error", duration: 5000 });
     } finally {
@@ -95,13 +111,21 @@ export default function StaffPage() {
         ),
       },
       { key: "email", header: "Email", render: (u) => u.email },
-      { key: "role", header: "Role", render: () => <VbBadge color="blue">Volunteer</VbBadge> },
+      {
+        key: "role",
+        header: "Role",
+        render: (u) => (
+          <VbBadge color={u.role === "admin" ? "orange" : u.role === "viewer" ? "purple" : "blue"}>
+            {u.role === "admin" ? "Admin" : u.role === "viewer" ? "Viewer" : "Volunteer"}
+          </VbBadge>
+        ),
+      },
       { key: "added", header: "Added", render: (u) => formatDate(u.createdAt) },
       {
         key: "status",
         header: "Access",
         render: (u) => {
-          const reason = u._id === userId ? "This is your own account" : "";
+          const reason = lockReason(u);
           const on = u.active !== false;
           return (
             <Locked reason={reason}>
@@ -114,10 +138,27 @@ export default function StaffPage() {
         },
       },
       {
+        key: "scan",
+        header: "Scanner",
+        render: (u) => {
+          if (u.role !== "viewer") return <span className="text-sm text-gray-600">Always</span>;
+          const reason = lockReason(u);
+          return (
+            <Locked reason={reason}>
+              <span className="inline-flex items-center gap-2">
+                <Switch className={switchCls} checked={Boolean(u.canScan)} disabled={Boolean(reason) || busyId === u._id} onCheckedChange={() => toggleScan(u)} aria-label={`${u.canScan ? "Remove" : "Give"} scanner access for ${u.name}`} />
+                <span className="text-sm">{u.canScan ? "Can scan" : "No"}</span>
+              </span>
+            </Locked>
+          );
+        },
+      },
+      {
         key: "cash",
         header: "Cash desk",
         render: (u) => {
-          const reason = u._id === userId ? "This is your own account" : "";
+          if (u.role === "admin") return <span className="text-sm text-gray-600">Always</span>;
+          const reason = lockReason(u);
           return (
             <Locked reason={reason}>
               <span className="inline-flex items-center gap-2">
@@ -132,7 +173,7 @@ export default function StaffPage() {
         key: "actions",
         header: "",
         render: (u) => {
-          const reason = u._id === userId ? "This is your own account" : "";
+          const reason = lockReason(u);
           return (
             <Locked reason={reason}>
               <VbButton variant="ghost" size="sm" className="w-9 px-0 text-red-600 hover:bg-red-50" aria-label={`Delete ${u.name}`} disabled={Boolean(reason)} onClick={() => setToDelete(u)}>
@@ -143,7 +184,7 @@ export default function StaffPage() {
         },
       },
     ],
-    [userId, busyId]
+    [userId, isSuperAdmin, busyId]
   );
 
   if (loading && data.length === 0) return <PageSpinner minH="60vh" />;
@@ -155,11 +196,12 @@ export default function StaffPage() {
       </PageHeader>
       <ErrorNotice error={error} onRetry={reload} />
 
-      <DataTable columns={columns} rows={data} emptyText="No staff yet. Add a volunteer to let them use the QR scanner." />
+      <DataTable columns={columns} rows={data} emptyText="No staff yet. Add a volunteer, viewer or admin." />
       <p className="mt-3 text-xs text-gray-600">Disabling someone signs them out straight away.</p>
 
       <AddStaffModal
         isOpen={addOpen}
+        canCreateAdmin={isSuperAdmin}
         onClose={() => setAddOpen(false)}
         onCreated={(form) => {
           vbToast({ title: "Account created", description: `${form.email} can now sign in.`, status: "success", duration: 4000 });

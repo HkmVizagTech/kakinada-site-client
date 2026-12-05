@@ -7,7 +7,8 @@ import { session, setUnauthorizedHandler } from "@/lib/vanabhojanam/http";
 /**
  * status: 'anonymous' | 'unverified' (token found, not yet checked) | 'checking' | 'authenticated'
  * Verification is lazy: public pages never hit the token-check endpoint.
- * role: 'admin' (temple admin) | 'user' (volunteer) | 'viewer' (devotee, read-only)
+ * role: 'admin' | 'user' (volunteer) | 'viewer' (read-only: a devotee, or a staff viewer who may be given the scanner / cash desk)
+ * kind: 'staff' (email + password) | 'devotee' (WhatsApp code)
  */
 export interface VbAuthState {
   status: "anonymous" | "unverified" | "checking" | "authenticated";
@@ -16,6 +17,8 @@ export interface VbAuthState {
   name: string;
   isSuperAdmin: boolean;
   canCollectCash: boolean;
+  canScan: boolean;
+  kind: "staff" | "devotee" | null;
 }
 
 interface VbAuthValue extends VbAuthState {
@@ -27,7 +30,7 @@ interface VbAuthValue extends VbAuthState {
 
 const AuthContext = createContext<VbAuthValue | null>(null);
 
-const anonymous: VbAuthState = { status: "anonymous", role: null, userId: null, name: "", isSuperAdmin: false, canCollectCash: false };
+const anonymous: VbAuthState = { status: "anonymous", role: null, userId: null, name: "", isSuperAdmin: false, canCollectCash: false, canScan: false, kind: null };
 
 const initialState = (): VbAuthState => {
   const token = session.getToken();
@@ -60,9 +63,12 @@ export function VbAuthProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, status: "checking" }));
     try {
       const data = await authApi.me();
-      const { role, id, name, isSuperAdmin, canCollectCash } = data.user;
+      const { role, id, name, isSuperAdmin, canCollectCash, canScan, kind } = data.user;
       session.saveRole(role);
-      setState({ status: "authenticated", role, userId: id, name, isSuperAdmin: Boolean(isSuperAdmin), canCollectCash: Boolean(canCollectCash) });
+      setState({
+        status: "authenticated", role, userId: id, name, isSuperAdmin: Boolean(isSuperAdmin), canCollectCash: Boolean(canCollectCash),
+        canScan: Boolean(canScan) || role === "admin" || role === "user", kind: kind || (role === "viewer" ? "devotee" : "staff"),
+      });
     } catch {
       logout();
     } finally {
@@ -73,14 +79,17 @@ export function VbAuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (credentials: { email: string; password: string }) => {
     const data = await authApi.login(credentials);
     session.save({ token: data.token, role: data.role });
-    setState({ status: "authenticated", role: data.role, userId: data.id, name: data.name, isSuperAdmin: Boolean(data.isSuperAdmin), canCollectCash: Boolean(data.canCollectCash) });
+    setState({
+      status: "authenticated", role: data.role, userId: data.id, name: data.name, isSuperAdmin: Boolean(data.isSuperAdmin),
+      canCollectCash: Boolean(data.canCollectCash), canScan: Boolean(data.canScan) || data.role === "admin" || data.role === "user", kind: "staff",
+    });
     return data.role as string;
   }, []);
 
   // Devotees sign in with a WhatsApp code instead of a password; the server answers with the same token shape.
   const loginWithToken = useCallback((data: { token: string; role: string; id: string; name: string }) => {
     session.save({ token: data.token, role: data.role });
-    setState({ status: "authenticated", role: data.role, userId: data.id, name: data.name, isSuperAdmin: false, canCollectCash: false });
+    setState({ status: "authenticated", role: data.role, userId: data.id, name: data.name, isSuperAdmin: false, canCollectCash: false, canScan: false, kind: "devotee" });
   }, []);
 
   const value = useMemo(() => ({ ...state, login, loginWithToken, logout, verify }), [state, login, loginWithToken, logout, verify]);
